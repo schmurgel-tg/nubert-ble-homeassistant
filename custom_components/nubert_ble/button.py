@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, OPCODE_BT_PAIRING
+from .const import CONF_REGISTRY_KEY, DOMAIN, OPCODE_BT_PAIRING
 from .device import NubertDevice
 
 
@@ -58,9 +58,9 @@ class NubertButton(ButtonEntity):
     ) -> None:
         self.entity_description = description
         self._device = device
-        address = entry.data[CONF_ADDRESS]
-        self._attr_unique_id = f"{address}_{description.key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, address)})
+        registry_key = entry.data.get(CONF_REGISTRY_KEY, entry.data[CONF_ADDRESS])
+        self._attr_unique_id = f"{registry_key}_{description.key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, registry_key)})
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._device.add_listener(self.async_write_ha_state, replay=True))

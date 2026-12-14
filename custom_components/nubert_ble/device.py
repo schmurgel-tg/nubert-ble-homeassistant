@@ -6,17 +6,23 @@ import logging
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak_retry_connector import establish_connection
 
 from homeassistant.components import bluetooth
+from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 
 from . import const, diagnostics, protocol
 from .notifications import NubertNotifications
-from .models import ModelProfile, PROFILES, UNKNOWN
+from .models import MODEL_XS7500, ModelProfile, PROFILES, UNKNOWN, detect_model
+from .rediscovery import async_gatt_name, other_entry_matches, watch_advertisements
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,10 +60,15 @@ class NubertDevice:
     Reconnection uses capped backoff rather than erroring loudly.
     """
 
-    def __init__(self, hass: HomeAssistant, address: str, profile: ModelProfile | None = None) -> None:
+    def __init__(
+        self, hass: HomeAssistant, address: str, profile: ModelProfile | None = None,
+        *, entry: ConfigEntry | None = None,
+    ) -> None:
         self.hass = hass
         self.address = address
         self.profile = profile or UNKNOWN
+        self._entry = entry
+        self._connection_lock = asyncio.Lock()
         self.state = NubertState()
         self._client: BleakClient | None = None
         self._notifications: NubertNotifications | None = None
@@ -103,38 +114,148 @@ class NubertDevice:
     async def _connection_loop(self) -> None:
         backoff_idx = 0
         while not self._stopping:
-            ble_device = bluetooth.async_ble_device_from_address(
-                self.hass, self.address, connectable=True
-            )
-            if ble_device is None:
-                await asyncio.sleep(const.RECONNECT_BACKOFF_SECONDS[backoff_idx])
-                backoff_idx = min(backoff_idx + 1, len(const.RECONNECT_BACKOFF_SECONDS) - 1)
-                continue
             try:
-                self._client = await establish_connection(
-                    BleakClient, ble_device, self.address, self._disconnected_callback
-                )
-                self.state = NubertState()
-                self.pending_status = set(self.profile.status_attributes)
-                self._notifications = NubertNotifications(self._client, self._handle_indication)
-                await self._notifications.async_start()
-                if not self._client.is_connected:
-                    raise ConnectionError("Disconnected while subscribing to Nubert status")
-                self.state.available = True
-                backoff_idx = 0
-                self._notify_listeners()
-                await self.async_refresh_status(delay=0)
-                while self._client.is_connected and not self._stopping:
-                    await asyncio.sleep(5)
+                async with self._connection_lock:
+                    self._client = await self._async_connect()
+                    if self._client is not None:
+                        self.state = NubertState()
+                        self.pending_status = set(self.profile.status_attributes)
+                        self._notifications = NubertNotifications(self._client, self._handle_indication)
+                        await self._notifications.async_start()
+                        if not self._client.is_connected:
+                            raise ConnectionError("Disconnected while subscribing to Nubert status")
+                        self.state.available = True
+                        backoff_idx = 0
+                        self._notify_listeners()
+                        await self.async_refresh_status(delay=0)
+                if self._client is not None:
+                    while self._client.is_connected and not self._stopping:
+                        await asyncio.sleep(5)
             except Exception as err:  # noqa: BLE001 -- must keep retrying regardless of cause
                 _LOGGER.debug("Nubert connection attempt failed (%s)", type(err).__name__)
             finally:
                 self.state.available = False
                 self._notify_listeners()
-                await self._cleanup_connection()
+                async with self._connection_lock:
+                    await self._cleanup_connection()
             if not self._stopping:
                 await asyncio.sleep(const.RECONNECT_BACKOFF_SECONDS[backoff_idx])
                 backoff_idx = min(backoff_idx + 1, len(const.RECONNECT_BACKOFF_SECONDS) - 1)
+
+    async def _async_connect_address(self, address: str) -> BleakClient | None:
+        ble_device = bluetooth.async_ble_device_from_address(self.hass, address, connectable=True)
+        if ble_device is None:
+            return None
+        return await establish_connection(BleakClient, ble_device, address, self._disconnected_callback)
+
+    def _rediscovery_name(self) -> str | None:
+        if (self.profile.id == MODEL_XS7500 and self._entry is not None
+                and self._entry.data.get(const.CONF_NAME_REDISCOVERY)):
+            return self._entry.data.get(const.CONF_BLE_NAME)
+        return None
+
+    async def _async_connect(self) -> BleakClient | None:
+        name = self._rediscovery_name()
+        if not name:
+            return await self._async_connect_address(self.address)
+        try:
+            async with asyncio.timeout(const.REDISCOVERY_CONNECT_TIMEOUT):
+                client = await self._async_connect_address(self.address)
+        except Exception as err:
+            _LOGGER.debug("Nubert stored address %s could not connect (%s)", self.address, type(err).__name__)
+        else:
+            if client is not None:
+                return client
+        if self._rediscovery_name() != name:
+            return None
+        return await self._async_rediscover(name)
+
+    async def _async_rediscover(self, name: str) -> BleakClient | None:
+        client = None
+        adopted = False
+        try:
+            with watch_advertisements(self.hass, name) as seen:
+                await asyncio.sleep(const.REDISCOVERY_OBSERVATION_SECONDS)
+                if len(seen) != 1:
+                    return None
+                address, connectable = next(iter(seen.items()))
+                if (not connectable or address == self.address.upper() or self._rediscovery_name() != name
+                        or other_entry_matches(self.hass, address, entry=self._entry, name=name)):
+                    return None
+                async with asyncio.timeout(const.REDISCOVERY_CONNECT_TIMEOUT):
+                    client = await self._async_connect_address(address)
+                    if client is None or await async_gatt_name(client) != name:
+                        return None
+                if (len(seen) != 1 or self._rediscovery_name() != name or self._stopping
+                        or not client.is_connected
+                        or other_entry_matches(self.hass, address, entry=self._entry, name=name)):
+                    return None
+                self._save_assignment(address, name, True)
+                adopted = True
+                return client
+        finally:
+            if client is not None and not adopted:
+                await self._async_disconnect(client)
+
+    def _save_assignment(self, address: str, name: str | None, allow: bool) -> None:
+        entry = self._entry
+        assert entry is not None
+        old_address = entry.data[CONF_ADDRESS]
+        self.hass.config_entries.async_update_entry(entry, data={
+            **entry.data, CONF_ADDRESS: address, const.CONF_NAME_REDISCOVERY: allow,
+            const.CONF_BLE_NAME: name,
+        })
+        self.address = address
+        if address.upper() != old_address.upper():
+            _LOGGER.info("Reassigned Nubert BLE address from %s to %s", old_address, address)
+
+    async def async_reconfigure(self, address: str, allow: bool) -> str | None:
+        """Validate an explicit assignment, or revoke consent even while offline."""
+        entry = self._entry
+        assert entry is not None
+        if not allow and address == self.address.upper():
+            self._save_assignment(self.address, entry.data.get(const.CONF_BLE_NAME), False)
+            return None
+        async with self._connection_lock:
+            current = address == self.address.upper()
+            client = self._client if self._client is not None and self._client.is_connected else None
+            if client is not None and not current:
+                return "speaker_connected"
+            if other_entry_matches(self.hass, address, entry=entry):
+                return "address_in_use"
+            saved_name = entry.data.get(const.CONF_BLE_NAME)
+            info = bluetooth.async_last_service_info(self.hass, address, connectable=True)
+            advertised = info.name if info is not None else None
+            probe = None
+            try:
+                async with asyncio.timeout(const.REDISCOVERY_CONNECT_TIMEOUT):
+                    if client is None:
+                        probe = client = await self._async_connect_address(address)
+                    if client is None:
+                        return "cannot_connect"
+                    name = await async_gatt_name(client)
+                if (detect_model(name) != MODEL_XS7500 or (saved_name and name != saved_name)
+                        or (advertised and name != advertised) or (not current and not advertised)):
+                    return "device_mismatch"
+                if not client.is_connected or self._stopping:
+                    return "cannot_connect"
+                if other_entry_matches(self.hass, address, entry=entry):
+                    return "address_in_use"
+                self._save_assignment(address, name, allow)
+            except Exception as err:
+                _LOGGER.debug("Nubert address validation failed (%s)", type(err).__name__)
+                return "cannot_connect"
+            finally:
+                if probe is not None:
+                    await self._async_disconnect(probe)
+        return None
+
+    async def _async_disconnect(self, client: BleakClient) -> None:
+        try:
+            async with asyncio.timeout(const.REDISCOVERY_CONNECT_TIMEOUT):
+                await client.disconnect()
+        except Exception as err:
+            _LOGGER.debug("Nubert disconnect failed (%s)", type(err).__name__)
 
     async def _cleanup_connection(self) -> None:
         self.pending_status.update(self.profile.status_attributes)
@@ -155,10 +276,7 @@ class NubertDevice:
             _LOGGER.debug("Nubert notification cleanup failed (%s)", type(err).__name__)
         finally:
             if client is not None and client.is_connected:
-                try:
-                    await client.disconnect()
-                except Exception as err:  # noqa: BLE001 -- allow subsequent reconnect
-                    _LOGGER.debug("Nubert disconnect failed (%s)", type(err).__name__)
+                await self._async_disconnect(client)
 
     def _disconnected_callback(self, _client: BleakClient) -> None:
         if _client is not self._client:

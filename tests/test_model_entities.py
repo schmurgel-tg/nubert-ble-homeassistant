@@ -10,12 +10,14 @@ import pytest
     ("x2", "1f0101", "1f0100", "XLR", 2),
     ("xs_7500", "1f0100", "1f0101", "Port (HDMI-ARC)", 8),
 ])
-def test_media_player_commands_and_ids(ha_runtime, model, on, off, source, source_code):
+@pytest.mark.parametrize("rotated", [False, True])
+def test_media_player_commands_and_ids(ha_runtime, model, on, off, source, source_code, rotated):
     async def run():
         module = ha_runtime.load("media_player")
         address = "00:00:00:00:00:01"
-        device = ha_runtime.make_device(model, address=address)
-        entity = module.NubertMediaPlayer(device, SimpleNamespace(data={"address": address}, title="speaker"))
+        data = {"address": "00:00:00:00:00:02", "registry_key": address} if rotated else {"address": address}
+        device = ha_runtime.make_device(model, address=data["address"])
+        entity = module.NubertMediaPlayer(device, SimpleNamespace(data=data, title="speaker"))
         assert entity._attr_unique_id == f"{address}_media_player"
         assert entity._attr_device_info["identifiers"] == {("nubert_ble", address)}
         assert entity._attr_source_list == list(device.profile.inputs)
@@ -84,7 +86,7 @@ def test_platforms_only_create_supported_entities(ha_runtime, platform, count, x
     async def run():
         module = ha_runtime.load(platform)
         device = ha_runtime.make_device(model, connected=False)
-        entry = SimpleNamespace(data={"address": "test"}, entry_id="unchanged")
+        entry = SimpleNamespace(data={"address": "rotated", "registry_key": "test"}, entry_id="unchanged")
         hass = SimpleNamespace(data={"nubert_ble": {"unchanged": device}})
         entities = []
         await module.async_setup_entry(hass, entry, entities.extend)
@@ -98,6 +100,7 @@ def test_platforms_only_create_supported_entities(ha_runtime, platform, count, x
         assert {entity._attr_unique_id for entity in entities} == {f"test_{key}" for key in expected[platform]}
         config_keys = {"balance", "analog_gain", "channel", "display_content", "display_light", "auto_power", "refresh_status", "save_preset_select"}
         for entity in entities:
+            assert entity._attr_device_info["identifiers"] == {("nubert_ble", "test")}
             desc = getattr(entity, "entity_description", None)
             category = getattr(entity, "_attr_entity_category", getattr(desc, "entity_category", None))
             key = entity._attr_unique_id.removeprefix("test_")

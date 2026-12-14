@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, OPCODE_PRESET, OPCODE_SAVE_PRESET, PRESET_COUNT
+from .const import CONF_REGISTRY_KEY, DOMAIN, OPCODE_PRESET, OPCODE_SAVE_PRESET, PRESET_COUNT
 from .device import NubertDevice
 from .models import SelectControl
 
@@ -43,9 +43,9 @@ class NubertSettingSelect(SelectEntity):
             "wide_sound": "mdi:surround-sound", "channel": "mdi:speaker-multiple",
             "display_content": "mdi:card-text-outline", "display_light": "mdi:brightness-6",
         }[control.attribute]
-        address = entry.data[CONF_ADDRESS]
-        self._attr_unique_id = f"{address}_{control.attribute}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, address)})
+        registry_key = entry.data.get(CONF_REGISTRY_KEY, entry.data[CONF_ADDRESS])
+        self._attr_unique_id = f"{registry_key}_{control.attribute}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, registry_key)})
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._device.add_listener(self.async_write_ha_state, replay=True))
@@ -74,9 +74,9 @@ class NubertPresetSelect(SelectEntity):
         self._device = device
         if device.profile.authoritative_state:
             self._attr_options = ["custom", *PRESET_OPTIONS]
-        address = entry.data[CONF_ADDRESS]
-        self._attr_unique_id = f"{address}_preset"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, address)})
+        registry_key = entry.data.get(CONF_REGISTRY_KEY, entry.data[CONF_ADDRESS])
+        self._attr_unique_id = f"{registry_key}_preset"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, registry_key)})
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._device.add_listener(self.async_write_ha_state, replay=True))
@@ -109,9 +109,9 @@ class NubertSavePresetSelect(SelectEntity):
 
     def __init__(self, device: NubertDevice, entry: ConfigEntry) -> None:
         self._device = device
-        address = entry.data[CONF_ADDRESS]
-        self._attr_unique_id = f"{address}_save_preset_select"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, address)})
+        registry_key = entry.data.get(CONF_REGISTRY_KEY, entry.data[CONF_ADDRESS])
+        self._attr_unique_id = f"{registry_key}_save_preset_select"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, registry_key)})
         self._current_option: str | None = None
 
     async def async_added_to_hass(self) -> None:

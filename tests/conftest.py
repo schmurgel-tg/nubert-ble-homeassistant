@@ -60,7 +60,7 @@ def proxy_client(transport):
         backend = client._backend
         backend._is_connected = True
         service = BleakGATTService(None, 1, "8e2ceaaa-0e27-11e7-93ae-92361f002671")
-        char = BleakGATTCharacteristic(None, handle, transport.CHAR_UUID, ["notify"], lambda: 20, service)
+        char = BleakGATTCharacteristic(None, handle, transport.CHAR_UUID, ["notify", "write"], lambda: 20, service)
         services = BleakGATTServiceCollection()
         services.add_service(service)
         services.add_characteristic(char)
@@ -86,7 +86,14 @@ def device_module(transport, monkeypatch):
     monkeypatch.setitem(sys.modules, "homeassistant", ha)
     monkeypatch.setitem(sys.modules, "homeassistant.components", components)
     monkeypatch.setitem(sys.modules, "homeassistant.core", core)
-    return importlib.import_module("_nubert_transport_tests.device")
+    constants = types.ModuleType("homeassistant.const")
+    constants.CONF_ADDRESS = "address"
+    monkeypatch.setitem(sys.modules, constants.__name__, constants)
+    device = importlib.import_module("_nubert_transport_tests.device")
+    rediscovery = importlib.import_module("_nubert_transport_tests.rediscovery")
+    monkeypatch.setattr(device, "bluetooth", components.bluetooth)
+    monkeypatch.setattr(rediscovery, "bluetooth", components.bluetooth)
+    return device
 
 
 @pytest.fixture
@@ -121,6 +128,12 @@ def ha_runtime(device_module, monkeypatch):
 
         def async_show_form(self, **kwargs):
             return {"type": "form", **kwargs}
+
+        def async_abort(self, *, reason):
+            return {"type": "abort", "reason": reason}
+
+        def _get_reconfigure_entry(self):
+            return self.reconfigure_entry
 
     class OptionsFlowWithReload(Flow):
         automatic_reload = True

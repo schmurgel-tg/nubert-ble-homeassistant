@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import protocol
 from .const import (
+    CONF_REGISTRY_KEY,
     DOMAIN,
     OPCODE_INPUT,
     OPCODE_MUTE,
@@ -65,10 +66,10 @@ class NubertMediaPlayer(MediaPlayerEntity):
         if not device.profile.supports(OPCODE_PRESET):
             self._attr_supported_features &= ~MediaPlayerEntityFeature.SELECT_SOUND_MODE
             self._attr_sound_mode_list = None
-        address = entry.data[CONF_ADDRESS]
-        self._attr_unique_id = f"{address}_media_player"
+        registry_key = entry.data.get(CONF_REGISTRY_KEY, entry.data[CONF_ADDRESS])
+        self._attr_unique_id = f"{registry_key}_media_player"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, address)},
+            identifiers={(DOMAIN, registry_key)},
             name=entry.title,
             manufacturer="Nubert",
             model=device.profile.name,

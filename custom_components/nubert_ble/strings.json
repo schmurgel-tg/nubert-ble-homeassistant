@@ -8,6 +8,14 @@
           "model": "Speaker model"
         }
       },
+      "reconfigure": {
+        "title": "XS-7500 Bluetooth assignment",
+        "description": "Assigned address {address}. If it changed, enter the new address. If several speakers share the name, identify yours by switching it off and on. Automatic rediscovery uses the full name and a read-only GATT check. Other speakers with the same name can pass the same check.",
+        "data": {
+          "address": "Current Bluetooth MAC address",
+          "name_rediscovery": "Allow name-based rediscovery after address changes"
+        }
+      },
       "user": {
         "data": {
           "address": "Bluetooth MAC address",
@@ -16,9 +24,17 @@
       }
     },
     "abort": {
+      "reconfigure_existing": "An existing entry has the same Bluetooth name. Open Reconfigure on that entry to assign its new address. You can add another speaker manually.",
+      "rediscovery_configured": "Bluetooth assignment saved.",
+      "rediscovery_unsupported": "Bluetooth reassignment is available for the XS-7500.",
       "already_configured": "Device is already configured"
     },
     "error": {
+      "invalid_address": "Enter a MAC address such as 00:11:22:33:44:55.",
+      "address_in_use": "This Bluetooth address is already assigned to a different entry.",
+      "speaker_connected": "The existing entry is still connected. Wait for it to disconnect before changing the address.",
+      "cannot_connect": "The Bluetooth connection or GATT check failed. Check that the speaker is reachable and the Nubert app is disconnected.",
+      "device_mismatch": "The Bluetooth name or GATT service does not match the XS-7500. Check the address.",
       "unknown_model": "Cannot identify the Bluetooth name. Select the speaker model manually.",
       "invalid_model": "Select a supported speaker model."
     }

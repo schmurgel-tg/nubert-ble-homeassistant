@@ -8,6 +8,14 @@
           "model": "Lautsprechermodell"
         }
       },
+      "reconfigure": {
+        "title": "XS-7500 Bluetooth-Zuordnung",
+        "description": "Zugeordnete Adresse {address}. Falls sie sich geändert hat, gib die neue Adresse ein. Bei gleichnamigen Geräten bestätige den richtigen Lautsprecher durch Aus- und Einschalten. Die automatische Wiedererkennung prüft den vollständigen Namen und liest den GATT-Gerätenamen. Gleichnamige Geräte können dieselbe Prüfung bestehen.",
+        "data": {
+          "address": "Aktuelle Bluetooth-MAC-Adresse",
+          "name_rediscovery": "Namensbasierte Wiedererkennung bei Adresswechsel erlauben"
+        }
+      },
       "user": {
         "data": {
           "address": "Bluetooth-MAC-Adresse",
@@ -16,9 +24,17 @@
       }
     },
     "abort": {
+      "reconfigure_existing": "Ein vorhandener Eintrag hat denselben Bluetooth-Namen. Öffne dort „Neu konfigurieren“, um eine geänderte Adresse zuzuordnen. Weitere Geräte kannst du manuell hinzufügen.",
+      "rediscovery_configured": "Bluetooth-Zuordnung gespeichert.",
+      "rediscovery_unsupported": "Die Bluetooth-Neuzuordnung ist für die XS-7500 verfügbar.",
       "already_configured": "Das Gerät ist bereits eingerichtet."
     },
     "error": {
+      "invalid_address": "Gib eine MAC-Adresse wie 00:11:22:33:44:55 ein.",
+      "address_in_use": "Diese Bluetooth-Adresse ist bereits einem anderen Eintrag zugeordnet.",
+      "speaker_connected": "Der bestehende Eintrag ist noch verbunden. Warte auf die Trennung, bevor du die Adresse änderst.",
+      "cannot_connect": "Bluetooth-Verbindung oder GATT-Prüfung fehlgeschlagen. Prüfe, ob der Lautsprecher erreichbar und die Nubert-App getrennt ist.",
+      "device_mismatch": "Bluetooth-Name oder GATT-Dienst passt nicht zur XS-7500. Prüfe die Adresse.",
       "unknown_model": "Das Modell konnte anhand des Bluetooth-Namens nicht erkannt werden. Wähle das Lautsprechermodell manuell aus.",
       "invalid_model": "Wähle ein unterstütztes Lautsprechermodell aus."
     }

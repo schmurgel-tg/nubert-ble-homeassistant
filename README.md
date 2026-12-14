@@ -69,6 +69,26 @@ action that saves to the chosen slot and activates it on the XS-7500. **Custom /
 means the speaker reports custom settings. **Refresh status** reads the current settings
 from the speaker when needed; normal XS-7500 updates and reconnects happen automatically.
 
+### XS-7500 with a changing Bluetooth address
+
+Keep the existing Nubert BLE entry. Open its menu under **Settings > Devices & services**
+and select **Reconfigure**. If the address changed, enter the current MAC address shown
+by the Bluetooth scanner or proxy and save. If several speakers have the same name,
+identify yours by observing which address appears when you switch it back on.
+
+Enable **Allow name-based rediscovery after address changes** once to let that entry
+follow future changes automatically. You can turn it off in the same form, even when
+the speaker is offline. The integration tries the last confirmed address first. When
+that connection fails, it looks for one freshly advertising address with the full
+Bluetooth name, then checks the device name and Nubert service over a read-only GATT
+connection before saving the address. Two fresh matching addresses defer the change.
+
+This is heuristic rediscovery. Another speaker advertising the same full name and
+providing the same GATT interface can pass the check, including when your speaker is
+out of range. Keep automatic rediscovery disabled and reassign manually in that case.
+Upgrading preserves the existing device, entities and settings. The connection starts
+its regular status reads after reassignment and does not replay stored speaker settings.
+
 ## Limitations and help
 
 - The owner reports successful XS-7500 integrated hardware tests with beta 7.
