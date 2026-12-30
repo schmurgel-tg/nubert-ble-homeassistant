@@ -1,7 +1,7 @@
 """Owner-verified XS-7500 writes, device readback and destructive-command regressions."""
 import asyncio
 import importlib
-from dataclasses import replace
+from dataclasses import asdict, replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -102,24 +102,31 @@ def test_raw_untested_values_are_rejected(ha_runtime, packet):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("profile_kind", ["xs", "unresolved", "future", "xs_with_pairing_whitelisted"])
-@pytest.mark.parametrize("payload", [b"\x00", b"\x01", b"", b"\xff"])
-def test_pairing_opcode_cannot_escape_model_guard(ha_runtime, profile_kind, payload):
+@pytest.mark.parametrize("profile_kind", ["xs", "x2", "unresolved", "future", "unknown_with_pairing_whitelisted"])
+@pytest.mark.parametrize("payload", [b"\x00", b"\x01", b"", b"\xff", b"\x00\x01"])
+def test_pairing_payload_cannot_escape_model_guard(ha_runtime, profile_kind, payload):
     async def run():
         models = importlib.import_module("_nubert_transport_tests.models")
         profile = {
             "xs": models.XS7500,
+            "x2": models.X2,
             "unresolved": None,
             "future": replace(models.X2, id="future"),
-            "xs_with_pairing_whitelisted": replace(models.XS7500, supported_opcodes=models.XS7500.supported_opcodes | {0x012F}),
+            "unknown_with_pairing_whitelisted": replace(models.UNKNOWN, supported_opcodes=frozenset({0x012F}), blocked_opcodes=frozenset()),
         }[profile_kind]
         device = ha_runtime.device_module.NubertDevice(object(), "test", profile)
         device._client = SimpleNamespace(is_connected=True, write_gatt_char=AsyncMock())
-        with pytest.raises(ValueError):
-            await device.async_write(0x012F, payload)
-        with pytest.raises(ValueError):
-            await device._write_packet(b"\x2f\x01" + payload)
-        device._client.write_gatt_char.assert_not_awaited()
+        for send in (device.async_write, lambda opcode, data: device._write_packet(opcode.to_bytes(2, "little") + data)):
+            if profile_kind in ("xs", "x2") and payload == b"\x00":
+                await send(0x012F, payload)
+                device._client.write_gatt_char.assert_awaited_once_with(
+                    models.const.CHAR_UUID, bytes.fromhex("2f0100"), response=True
+                )
+                device._client.write_gatt_char.reset_mock()
+            else:
+                with pytest.raises(ValueError):
+                    await send(0x012F, payload)
+                device._client.write_gatt_char.assert_not_awaited()
     asyncio.run(run())
 
 
@@ -135,18 +142,31 @@ def test_unresolved_device_neither_connects_nor_primes(ha_runtime):
     asyncio.run(run())
 
 
-def test_legacy_pairing_button_keeps_its_packet(ha_runtime):
+@pytest.mark.parametrize("model", ["x2", "xs_7500"])
+def test_shared_pairing_button_only_writes_on_explicit_press_without_inventing_status(ha_runtime, model):
     async def run():
-        device = ha_runtime.make_device("x2")
+        device = ha_runtime.make_device(model)
         module = ha_runtime.load("button")
-        entity = module.NubertButton(device, SimpleNamespace(data={"address": "test"}), module.DESCRIPTIONS[0])
+        entity = module.NubertButton(device, SimpleNamespace(data={"address": "rotated", "registry_key": "test"}), module.DESCRIPTIONS[0])
+        listener = Mock()
+        device.add_listener(listener)
+        before = asdict(device.state)
+        pending = set(device.pending_status)
+        refresh = device._refresh_task
+        assert entity._attr_unique_id == "test_bt_pairing_mode"
+        assert entity._attr_device_info["identifiers"] == {("nubert_ble", "test")}
+        await entity.async_added_to_hass()
+        device._client.write_gatt_char.assert_not_awaited()
         await entity.async_press()
-        assert device._client.write_gatt_char.call_args.args[1] == bytes.fromhex("2f0100")
-        xs = ha_runtime.make_device()
-        entity = module.NubertButton(xs, SimpleNamespace(data={"address": "test"}), module.DESCRIPTIONS[0])
-        with pytest.raises(ValueError):
-            await entity.async_press()
-        xs._client.write_gatt_char.assert_not_awaited()
+        device._client.write_gatt_char.assert_awaited_once_with(
+            ha_runtime.device_module.const.CHAR_UUID,
+            bytes.fromhex("2f0100"), response=True,
+        )
+        for packet in ("00010000", "2e0100", "2e0101"):
+            device._handle_indication(None, bytearray.fromhex(packet))
+        assert asdict(device.state) == before
+        assert device.pending_status == pending and device._refresh_task is refresh
+        listener.assert_not_called()
     asyncio.run(run())
 
 

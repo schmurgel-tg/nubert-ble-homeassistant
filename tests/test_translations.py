@@ -31,6 +31,9 @@ def test_translation_completeness_and_placeholders(language):
         assert placeholders == {field for _, field, _, _ in formatter.parse(translated[key]) if field}
     assert {key[-1] for key in translated if key[:3] == ("selector", "model", "options")} == {"auto", "x2", "xs_7500"}
     assert translated[("entity", "select", "preset", "state", "custom")] == ("Individuell" if language == "de" else "Custom")
+    assert translated[("entity", "button", "bt_pairing_mode", "name")] == (
+        "Bluetooth-Kopplung starten" if language == "de" else "Start Bluetooth pairing"
+    )
     for key, options in {
         "channel": {"stereo", "mono"}, "display_content": {"volume", "logo"},
         "display_light": {"normal", "auto_dim", "auto_off"},

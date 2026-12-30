@@ -94,7 +94,12 @@ its regular status reads after reassignment and does not replay stored speaker s
 - The owner reports successful XS-7500 integrated hardware tests with beta 7.
   This does not establish compatibility with every firmware version or Bluetooth setup.
   X-4000 / X-2 support is retained, but a new physical regression run is still outstanding.
-- Bluetooth pairing and factory reset are deliberately unavailable for the XS-7500.
+- **Start Bluetooth pairing / Bluetooth-Kopplung starten** opens Bluetooth audio pairing
+  through the existing button, now also available for XS-7500. Pairing ends automatically;
+  an active/finished pairing state is not reported in Home Assistant.
+- Bluetooth reset remains unavailable. XS tests indicate a pairing reset rather than a
+  factory reset; deletion of stored audio pairings is not separately verified. Factory reset
+  is not implemented.
 - Preset saving has no recognizable success acknowledgement. The save control cannot
   confirm that the speaker stored the preset.
 - X-2 power and preset feedback is not hardware-verified. Power and EQ start as unknown
@@ -127,3 +132,10 @@ support and ESPHome proxy improvements. The integration uses an original communi
 not an official Nubert logo.
 
 Licensed under the [MIT License](LICENSE). The original copyright and license notices are preserved.
+
+The original upstream AI disclosure, referring to the original X-2 implementation, is retained:
+
+> **AI-assisted disclosure.** This integration, including the protocol reverse-engineering, the integration code, and this documentation, was built in collaboration with Claude Sonnet 5 (Anthropic), directed and reviewed by a human throughout. Every opcode in [`docs/protocol.md`](docs/protocol.md) was validated against the real speaker before being marked confirmed. Open an issue if something doesn't match your unit.
+
+XS-7500 and proxy contributions are also AI-assisted. Their hardware evidence and remaining
+validation are recorded separately in [hardware test status](docs/hardware-tests.md).

@@ -180,6 +180,8 @@ _X2_FIELDS = (
 )
 _BASIC_OPCODES = frozenset({const.OPCODE_VOLUME, const.OPCODE_INPUT, const.OPCODE_POWER, const.OPCODE_MUTE})
 _XS_WRITES = (
+    # 00 starts audio pairing; the Bluetooth reset action (01) remains blocked.
+    WriteControl(const.OPCODE_BT_PAIRING, (0,)),
     WriteControl(const.OPCODE_BASS, tuple(v / 2 for v in range(-20, 21)), _xs_tone_byte),
     WriteControl(const.OPCODE_MID_HIGH, tuple(v / 2 for v in range(-20, 21)), _xs_tone_byte),
     WriteControl(const.OPCODE_BALANCE, tuple(v / 2 for v in range(-20, 21)), _xs_tone_byte),
@@ -228,6 +230,7 @@ X2 = ModelProfile(
         const.OPCODE_SAVE_PRESET, const.OPCODE_BT_PAIRING,
     }),
     status_fields=_X2_FIELDS,
+    write_controls=(WriteControl(const.OPCODE_BT_PAIRING, (0,)),),
 )
 XS7500 = ModelProfile(
     id=MODEL_XS7500,
@@ -241,8 +244,7 @@ XS7500 = ModelProfile(
     supported_opcodes=_BASIC_OPCODES | frozenset(control.opcode for control in _XS_WRITES) | {const.OPCODE_EQ_BAND},
     status_fields=_XS_FIELDS,
     input_echo_opcode=None,
-    # 2F0101 displayed "Reset all" on XS-7500. Block the entire opcode, including 00.
-    blocked_opcodes=frozenset({const.OPCODE_BT_PAIRING}),
+    # Pairing 2F0100 is verified; payload validation still blocks reset 2F0101.
     write_controls=_XS_WRITES,
     authoritative_state=True,
     reads_eq=True,

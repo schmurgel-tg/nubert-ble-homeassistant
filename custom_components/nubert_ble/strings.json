@@ -130,7 +130,7 @@
     },
     "button": {
       "bt_pairing_mode": {
-        "name": "Bluetooth pairing mode"
+        "name": "Start Bluetooth pairing"
       },
       "refresh_status": {
         "name": "Refresh status"

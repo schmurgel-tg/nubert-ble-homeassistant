@@ -66,7 +66,7 @@ def test_xs_excludes_unverified_functions_and_unknown_inputs(models):
         c.OPCODE_BASS, c.OPCODE_MID_HIGH, c.OPCODE_BALANCE, c.OPCODE_LOUDNESS,
         c.OPCODE_HIGHPASS, c.OPCODE_SUB_CROSSOVER, c.OPCODE_ANALOG_GAIN, c.OPCODE_PRESET,
         c.OPCODE_EQ_BAND, c.OPCODE_SAVE_PRESET, c.OPCODE_WIDE_SOUND, c.OPCODE_CHANNEL, c.OPCODE_DISPLAY_CONTENT,
-        c.OPCODE_DISPLAY_LIGHT, c.OPCODE_AUTO_POWER,
+        c.OPCODE_DISPLAY_LIGHT, c.OPCODE_AUTO_POWER, c.OPCODE_BT_PAIRING,
     })
     assert profile.decode_input(9) is None
     assert profile.decode_status_blob({0x0A: b"\x2e", 0x20: b"\x14", 0x4A: b"\x01"}) == {"volume_db": -54.0, "bass_db": 0.0, "muted": True}

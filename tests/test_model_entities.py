@@ -80,7 +80,7 @@ def test_write_failure_does_not_change_optimistic_state(ha_runtime, model):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("platform,count,xs_count", [("number", 10, 10), ("switch", 2, 3), ("select", 2, 6), ("button", 2, 1)])
+@pytest.mark.parametrize("platform,count,xs_count", [("number", 10, 10), ("switch", 2, 3), ("select", 2, 6), ("button", 2, 2)])
 @pytest.mark.parametrize("model", ["x2", "xs_7500"])
 def test_platforms_only_create_supported_entities(ha_runtime, platform, count, xs_count, model):
     async def run():
@@ -95,7 +95,7 @@ def test_platforms_only_create_supported_entities(ha_runtime, platform, count, x
             "number": ["bass", "mid_high", "balance", "highpass", "sub_crossover"] + [f"eq_band_{i}" for i in range(5)],
             "switch": ["loudness", "analog_gain"] + (["auto_power"] if model == "xs_7500" else []),
             "select": ["preset", "save_preset_select"] + (["wide_sound", "channel", "display_content", "display_light"] if model == "xs_7500" else []),
-            "button": ["refresh_status"] + (["bt_pairing_mode"] if model == "x2" else []),
+            "button": ["refresh_status", "bt_pairing_mode"],
         }
         assert {entity._attr_unique_id for entity in entities} == {f"test_{key}" for key in expected[platform]}
         config_keys = {"balance", "analog_gain", "channel", "display_content", "display_light", "auto_power", "refresh_status", "save_preset_select"}
@@ -132,5 +132,5 @@ def test_xs_uses_verified_dsp_and_power_reports(ha_runtime):
     device._handle_indication(None, bytearray.fromhex("86050a0020011e"))
     assert device.state.bass_db == 5
     assert device.state.volume_db == -54
-    with pytest.raises(ValueError, match="not supported"):
+    with pytest.raises(ValueError, match="supported values"):
         asyncio.run(device.async_write(ha_runtime.device_module.const.OPCODE_BT_PAIRING, b"\x01"))

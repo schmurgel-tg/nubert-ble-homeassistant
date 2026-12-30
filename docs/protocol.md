@@ -33,6 +33,8 @@ All command bytes and raw values below are hexadecimal; frequency ranges are dec
 | EQ band | `1102<index><raw>` | `10`, five bytes | XS dB = raw - 6, -6..+6 in 1 dB steps; X-2 dB = (raw - 6)*5/6 |
 | Recall preset | `4901vv` | `48` | Slots `01`..`03`; XS RX `00` means Custom/Individuell |
 | Save preset | `4701vv` | No verified acknowledgement | Slots `01`..`03`; saving alone does not activate the slot |
+| Bluetooth audio pairing | `2F0100` | No specific response captured | Verified on XS; original X-2 trigger retained |
+| Bluetooth pairing reset | `2F0101` | BLE disconnect observed | Not exposed; payload blocked. Clearing stored audio pairings not separately verified |
 
 All listed XS TX/RX mappings are owner-verified through beta 6, including each indexed EQ
 band and save/recall with restored EQ. That does not independently test every value in every
@@ -110,12 +112,32 @@ The speaker performs storage; HA never builds/replays a saved settings snapshot.
 
 ## Safety and diagnostics
 
-XS **`2F0101` displayed Reset all**. The complete `0x012F` opcode remains blocked, including
-`2F0100`; pairing and factory reset are not implemented. Manual pairing produced no recognizable
-BLE status notification, so there is no inferred pairing-state decoder. X-2 retains its original
-`2F0100` pairing trigger. Unknown/unresolved models cannot connect or send commands. Validation
-at the final write boundary prevents callers bypassing model restrictions. There is no automatic
-capability probing through unknown writes.
+XS **`2F0100` starts Bluetooth audio pairing**, as on X-2. Owner tests with nRF Connect,
+the HA integration disabled, no bonding/PIN and GATT Write Requests showed the display changing
+to **Pairing...** immediately. BLE stayed connected and pairing ended automatically. The
+characteristic READ value was `00010000` both before and after; no specific asynchronous BLE
+response was captured. This READ value is not a pairing-state indication. The existing shared
+button sends the command once per explicit press; it does not invent an active/finished state,
+start a countdown, bond the BLE management connection or schedule status polling for this action.
+
+XS **`2F0101` displayed Reset all immediately**, without confirmation, disconnected BLE and
+returned to normal operation. Volume, input, settings and presets remained intact in the test;
+HA worked after being re-enabled. The current interpretation is a Bluetooth pairing reset,
+not a factory reset. Actual deletion of previously stored Bluetooth audio pairings has **not**
+been separately verified, so it must not be documented as hardware-confirmed.
+
+The [official German manual, pages 12-13](https://www.nubert.de/media/21/ef/9b/1656339489/nupro-xs-7500-bedienungsanleitung.pdf#page=12)
+describes clearing paired devices under Bluetooth reset and restoring factory settings through
+the separate Default menu. It does not document BLE opcodes: the command mapping comes from
+owner captures and observations, not the manual alone. This corrects the earlier precautionary
+interpretation of the Reset all display as a possible factory reset.
+
+Both known model profiles allow only payload `00` for opcode `0x012F`; `01`, unknown values
+and malformed lengths remain blocked at the final write boundary as well as `async_write`.
+The previous XS opcode-wide block is replaced by this payload allowlist. No Bluetooth-reset
+entity or factory-reset function is implemented. Unknown/unresolved models still cannot connect
+or send commands, even if an opcode is accidentally added to their capability list. No automatic
+capability probing through unknown writes is performed.
 
 All incoming/outgoing bytes are logged as `RX HEX` / `TX HEX` exclusively at DEBUG level,
 before profile filtering. Parsed bulk subcodes and complete values include unsupported data.
